@@ -33,20 +33,25 @@ runs:
         }
         YQ=''
 
+        # If this is a release branch, extract the quarter directly
         if [[ "$GITHUB_REF" == refs/heads/release/* ]]; then
           BR="${GITHUB_REF_NAME##release/}"
           [[ "$BR" =~ ^20[0-9]{2}-q[1-4]$ ]] && YQ="$(norm "$BR")"
         fi
 
+        # If tagging master or tagging a version, find the correct release/YYYY-qN branch
         if [[ -z "$YQ" && ( "$GITHUB_REF_NAME" == master || "$GITHUB_REF" == refs/tags/* ) ]]; then
           git fetch --all
           mapfile -t rels < <(git for-each-ref --format='%(refname:short)' refs/remotes/origin/release)
           for rb in "${rels[@]}"; do
-            git merge-base --is-ancestor "$rb" HEAD 2>/dev/null || continue
             BR="${rb#origin/release/}"
             [[ "$BR" =~ ^20[0-9]{2}-q[1-4]$ ]] || continue
             CAND="$(norm "$BR")"
-            [[ -z "$YQ" || "$CAND" > "$YQ" ]] && YQ="$CAND"
+            if git merge-base --is-ancestor "$rb" HEAD 2>/dev/null; then
+              [[ -z "$YQ" || "$CAND" > "$YQ" ]] && YQ="$CAND"
+            elif [[ -z "$YQ" || "$CAND" > "$YQ" ]]; then
+              YQ="$CAND"
+            fi
           done
         fi
 
